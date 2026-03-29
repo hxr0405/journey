@@ -1,0 +1,13 @@
+{
+  "name": "journey-visualizer",
+  "version": "1.0.0",
+  "description": "小红书旅行攻略可视化器 - 粘贴链接即可生成交互式地图",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.0"
+  }
+}

@@ -1,0 +1,1720 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>旅行攻略可视化器</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&family=Noto+Serif+SC:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+:root {
+  --primary: #E25D3E; --primary-light: #FCEAE6; --primary-dark: #C04A2F;
+  --dark: #1E2A38; --text: #2C3E50; --text-muted: #8899AA;
+  --bg: #F7F4F0; --card: #FFFFFF; --border: #E8E2DA;
+  --green: #2EAF6E; --green-light: #E8F8F0;
+  --blue: #3B82F6; --amber: #F59E0B; --purple: #6366F1;
+  --panel-width: 360px; --radius: 12px;
+  --shadow: 0 2px 12px rgba(30,42,56,0.08); --shadow-lg: 0 8px 32px rgba(30,42,56,0.12);
+}
+html, body { height: 100%; font-family: 'Noto Sans SC', system-ui, sans-serif; background: var(--bg); color: var(--text); }
+body { display: flex; overflow: hidden; }
+
+.panel {
+  width: var(--panel-width); min-width: var(--panel-width);
+  height: 100vh; display: flex; flex-direction: column;
+  background: var(--card); border-right: 1px solid var(--border); z-index: 1000;
+  position: relative;
+}
+.panel-body { flex: 1; overflow-y: auto; overflow-x: hidden; }
+.panel-body::-webkit-scrollbar { width: 6px; }
+.panel-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+.panel-header { padding: 24px 24px 20px; background: linear-gradient(135deg, var(--dark) 0%, #2C3E50 100%); color: white; }
+.panel-header h1 { font-family: 'Noto Serif SC', serif; font-size: 22px; font-weight: 700; margin-bottom: 4px; }
+.panel-header p { font-size: 13px; opacity: 0.7; font-weight: 300; }
+
+.tabs { display: flex; border-bottom: 1px solid var(--border); background: #FAFAF8; }
+.tab {
+  flex: 1; padding: 12px 8px; text-align: center; font-size: 13px; font-weight: 500;
+  color: var(--text-muted); cursor: pointer; border: none; border-bottom: 2px solid transparent;
+  background: none; transition: all 0.2s;
+}
+.tab:hover { color: var(--text); background: var(--primary-light); }
+.tab.active { color: var(--primary); border-bottom-color: var(--primary); background: white; }
+
+.tab-content { display: none; padding: 20px 24px; }
+.tab-content.active { display: block; }
+
+.input-group { margin-bottom: 16px; }
+.input-group label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; }
+.input-group input, .input-group textarea {
+  width: 100%; padding: 10px 14px; border: 1px solid var(--border);
+  border-radius: 8px; font-size: 14px; font-family: inherit; transition: border-color 0.2s; background: white;
+}
+.input-group input:focus, .input-group textarea:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-light); }
+.input-group textarea { resize: vertical; min-height: 100px; line-height: 1.6; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 10px 20px; border-radius: 8px; font-size: 14px; font-weight: 500;
+  font-family: inherit; cursor: pointer; border: none; transition: all 0.2s;
+}
+.btn-primary { background: var(--primary); color: white; width: 100%; }
+.btn-primary:hover { background: var(--primary-dark); transform: translateY(-1px); box-shadow: var(--shadow); }
+.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+.btn-big { padding: 14px 24px; font-size: 16px; font-weight: 600; border-radius: 10px; }
+.btn-sm { padding: 6px 12px; font-size: 12px; }
+.btn-outline {
+  background: white; color: var(--purple); border: 1.5px solid var(--purple); width: 100%;
+}
+.btn-outline:hover { background: #F5F3FF; }
+.btn-outline:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-icon {
+  width: 28px; height: 28px; padding: 0; border-radius: 6px;
+  background: none; border: 1px solid var(--border); color: var(--text-muted);
+  cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.15s;
+}
+.btn-icon:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-light); }
+.btn-icon.danger:hover { border-color: #E74C3C; color: #E74C3C; background: #FDE8E8; }
+
+/* ─── Stops ─── */
+.stops-section { border-top: 1px solid var(--border); }
+.stops-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 16px 24px 8px; position: sticky; top: 0; background: var(--card); z-index: 2;
+}
+.stops-header h3 { font-size: 14px; font-weight: 600; }
+.stops-header-right { display: flex; align-items: center; gap: 8px; }
+.stops-count { font-size: 12px; color: white; background: var(--primary); border-radius: 10px; padding: 2px 8px; }
+.export-btn {
+  display: flex; align-items: center; gap: 4px; padding: 3px 10px;
+  border: 1px solid var(--border); border-radius: 8px; background: white;
+  font-size: 12px; color: var(--text-muted); cursor: pointer; transition: all 0.15s;
+}
+.export-btn:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-light); }
+.stops-list { padding: 4px 12px 16px; }
+
+.day-header {
+  display: flex; align-items: center; gap: 8px;
+  padding: 12px 0 6px; margin-top: 6px; font-size: 14px; font-weight: 700;
+  color: var(--day-color, var(--primary));
+  border-bottom: 2px solid var(--day-color, var(--primary)); margin-bottom: 8px;
+}
+.day-header:first-child { margin-top: 0; }
+.day-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.day-count { font-size: 12px; font-weight: 400; color: var(--text-muted); }
+.day-city { font-size: 12px; font-weight: 400; color: var(--text-muted); }
+.day-add-btn {
+  margin-left: auto; width: 24px; height: 24px; border-radius: 50%;
+  border: 1.5px solid; display: flex; align-items: center; justify-content: center;
+  font-size: 16px; font-weight: 700; cursor: pointer; background: white;
+  transition: all 0.15s; line-height: 1; padding-bottom: 1px;
+}
+.day-add-btn:hover { transform: scale(1.15); box-shadow: 0 2px 8px rgba(0,0,0,0.12); }
+
+.stop-card {
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 10px 12px; background: var(--bg); border-radius: var(--radius);
+  border: 1px solid transparent; border-left: 3px solid var(--border);
+  cursor: pointer; transition: all 0.2s; position: relative;
+}
+.stop-card:hover { border-color: var(--primary); border-left-color: var(--primary); background: var(--primary-light); }
+.stop-card.active { border-color: var(--primary); border-left-color: var(--primary); background: var(--primary-light); }
+.stop-card.dragging { opacity: 0.3; background: #E5E7EB; }
+.stop-card.drag-over { box-shadow: 0 -3px 0 0 var(--purple); }
+
+.drag-handle {
+  cursor: grab; color: var(--border); font-size: 14px; line-height: 24px;
+  padding: 0 2px; user-select: none; opacity: 0; transition: opacity 0.15s;
+}
+.stop-card:hover .drag-handle { opacity: 0.6; }
+.drag-handle:hover { opacity: 1 !important; color: var(--text-muted); }
+
+.stop-number {
+  width: 24px; height: 24px; min-width: 24px; background: var(--primary); color: white;
+  border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 700; margin-top: 1px;
+}
+.stop-info { flex: 1; min-width: 0; }
+.stop-name { font-size: 14px; font-weight: 600; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stop-meta { font-size: 12px; color: var(--text-muted); display: flex; gap: 8px; flex-wrap: wrap; }
+.stop-actions { display: flex; gap: 4px; opacity: 0; transition: opacity 0.15s; }
+.stop-card:hover .stop-actions { opacity: 1; }
+
+.add-new-day {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  margin-top: 12px; padding: 10px; border: 1.5px dashed var(--border);
+  border-radius: var(--radius); color: var(--text-muted); font-size: 13px;
+  cursor: pointer; transition: all 0.15s; background: white;
+}
+.add-new-day:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-light); }
+
+/* ─── Transport Connector ─── */
+.transport-connector {
+  margin: 2px 0 2px 10px; padding: 0; position: relative; padding-left: 22px;
+}
+.transport-vline {
+  width: 2px; background: var(--border); position: absolute; left: 21px; top: 0; bottom: 0;
+}
+.transport-trigger {
+  display: flex; align-items: center; gap: 6px;
+  padding: 5px 10px; font-size: 12px; color: var(--text-muted);
+  cursor: pointer; border-radius: 6px;
+  border: 1px dashed var(--border); background: white; transition: all 0.2s;
+}
+.transport-trigger:hover { border-color: var(--purple); color: var(--purple); background: #F5F3FF; }
+.transport-trigger.has-data { border-style: solid; border-color: #C7D2FE; background: #EEF2FF; color: var(--purple); }
+.transport-trigger.active { border-color: var(--purple); background: #E0E7FF; color: var(--purple); font-weight: 600; }
+
+.empty-state { text-align: center; padding: 40px 24px; color: var(--text-muted); }
+.empty-state svg { margin-bottom: 12px; opacity: 0.3; }
+.empty-state p { font-size: 14px; line-height: 1.6; }
+
+.transport-batch-section { padding: 12px 24px; border-top: 1px solid var(--border); display: none; }
+.transport-batch-section.active { display: block; }
+
+/* ─── Search Overlay ─── */
+.search-overlay {
+  position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+  background: white; z-index: 100;
+  display: none; flex-direction: column;
+}
+.search-overlay.active { display: flex; }
+.search-overlay-header {
+  display: flex; align-items: center; gap: 8px;
+  padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--bg);
+}
+.search-back {
+  width: 32px; height: 32px; border: none; background: none;
+  font-size: 20px; cursor: pointer; color: var(--text); display: flex;
+  align-items: center; justify-content: center; border-radius: 6px; transition: all 0.15s;
+}
+.search-back:hover { background: var(--border); }
+.search-input-wrap { flex: 1; position: relative; }
+.search-input-wrap input {
+  width: 100%; padding: 10px 14px 10px 36px; border: 1.5px solid var(--border);
+  border-radius: 10px; font-size: 14px; font-family: inherit; background: white;
+}
+.search-input-wrap input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-light); }
+.search-input-wrap::before { content: '🔍'; position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 14px; }
+.search-day-badge {
+  font-size: 12px; padding: 4px 10px; border-radius: 12px;
+  font-weight: 600; white-space: nowrap; flex-shrink: 0;
+}
+.search-results { flex: 1; overflow-y: auto; padding: 8px 12px; }
+.search-results::-webkit-scrollbar { width: 5px; }
+.search-results::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+.search-hint { text-align: center; padding: 40px 16px; color: var(--text-muted); font-size: 14px; }
+.search-loading { text-align: center; padding: 24px; color: var(--text-muted); }
+.search-loading::after { content: ''; display: inline-block; width: 16px; height: 16px; border: 2px solid var(--border); border-top-color: var(--primary); border-radius: 50%; animation: spin 0.7s linear infinite; margin-left: 8px; vertical-align: middle; }
+
+.search-result {
+  padding: 14px 16px; border-radius: 10px; border: 1px solid var(--border);
+  margin-bottom: 8px; cursor: pointer; transition: all 0.15s; background: white;
+}
+.search-result:hover { border-color: var(--primary); background: var(--primary-light); }
+.sr-name { font-size: 15px; font-weight: 700; margin-bottom: 4px; color: var(--text); }
+.sr-meta { display: flex; gap: 10px; margin-bottom: 4px; font-size: 12px; flex-wrap: wrap; }
+.sr-cat { color: var(--purple); font-weight: 500; }
+.sr-rating { color: #F59E0B; font-weight: 600; }
+.sr-cost { color: var(--green); }
+.sr-addr { font-size: 12px; color: var(--text-muted); line-height: 1.4; }
+.sr-district { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+
+/* ─── Map ─── */
+.map-container { flex: 1; position: relative; }
+#map { width: 100%; height: 100%; }
+.map-overlay-stats {
+  position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+  background: rgba(255,255,255,0.95); backdrop-filter: blur(10px);
+  border-radius: var(--radius); padding: 12px 24px;
+  display: flex; gap: 24px; box-shadow: var(--shadow-lg); z-index: 800; font-size: 13px;
+}
+.stat-item { display: flex; align-items: center; gap: 6px; }
+.stat-value { font-weight: 700; color: var(--primary); font-size: 16px; }
+.stat-label { color: var(--text-muted); }
+
+.map-legend {
+  position: absolute; top: 12px; left: 12px;
+  background: rgba(255,255,255,0.95); backdrop-filter: blur(10px);
+  border-radius: 10px; padding: 12px 16px; box-shadow: var(--shadow-lg);
+  z-index: 800; font-size: 13px; display: none;
+}
+.map-legend h4 { font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 6px; }
+.legend-item { display: flex; align-items: center; gap: 8px; padding: 3px 0; cursor: pointer; }
+.legend-item:hover { opacity: 0.7; }
+.legend-dot { width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 1px 3px rgba(0,0,0,0.2); }
+.legend-label { font-weight: 500; }
+.legend-count { color: var(--text-muted); font-size: 12px; margin-left: auto; }
+
+/* ─── Export Modal ─── */
+.export-modal-overlay {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,0.45); z-index: 2000; display: none;
+  align-items: center; justify-content: center; backdrop-filter: blur(3px);
+}
+.export-modal-overlay.active { display: flex; }
+.export-modal {
+  background: white; border-radius: 16px; padding: 0; width: 420px; max-width: 90vw;
+  box-shadow: 0 24px 64px rgba(0,0,0,0.2); overflow: hidden;
+  animation: modalIn 0.25s ease-out;
+}
+@keyframes modalIn { from { transform: scale(0.92) translateY(16px); opacity: 0; } }
+.export-modal-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 20px 24px 16px; border-bottom: 1px solid var(--border);
+}
+.export-modal-header h3 { font-size: 16px; font-weight: 700; }
+.export-modal-close { background: none; border: none; font-size: 20px; cursor: pointer; color: var(--text-muted); padding: 4px; }
+.export-modal-close:hover { color: var(--text); }
+.export-modal-body { padding: 16px 24px 24px; }
+.export-option {
+  display: flex; align-items: center; gap: 14px; padding: 14px 16px;
+  border: 1.5px solid var(--border); border-radius: 12px; cursor: pointer;
+  margin-bottom: 10px; transition: all 0.15s; background: white;
+}
+.export-option:hover { border-color: var(--primary); background: var(--primary-light); }
+.export-option:active { transform: scale(0.98); }
+.export-option .eo-icon {
+  width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+  font-size: 22px; flex-shrink: 0;
+}
+.export-option .eo-text { flex: 1; }
+.export-option .eo-title { font-size: 14px; font-weight: 600; }
+.export-option .eo-desc { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+.export-option .eo-arrow { color: var(--text-muted); font-size: 16px; }
+
+/* ─── Export Image Card (hidden, used for rendering) ─── */
+.export-card-container {
+  position: fixed; left: -9999px; top: 0; z-index: -1;
+}
+.export-card {
+  width: 800px; padding: 0; background: linear-gradient(135deg, #FDFCFB 0%, #F5F0EB 100%);
+  font-family: 'Noto Sans SC', sans-serif; color: var(--text);
+}
+.ec-header {
+  background: linear-gradient(135deg, var(--primary) 0%, #C04A2F 100%);
+  color: white; padding: 32px 40px 28px; position: relative; overflow: hidden;
+}
+.ec-header::after {
+  content: ''; position: absolute; right: -20px; top: -20px;
+  width: 150px; height: 150px; border-radius: 50%;
+  background: rgba(255,255,255,0.08);
+}
+.ec-header h1 { font-family: 'Noto Serif SC', serif; font-size: 28px; font-weight: 700; margin-bottom: 4px; position: relative; z-index: 1; }
+.ec-header .ec-sub { font-size: 14px; opacity: 0.8; position: relative; z-index: 1; }
+.ec-stats {
+  display: flex; gap: 0; background: white; margin: 0 40px;
+  border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+  transform: translateY(-18px); overflow: hidden;
+}
+.ec-stat {
+  flex: 1; text-align: center; padding: 14px 8px;
+  border-right: 1px solid var(--border);
+}
+.ec-stat:last-child { border: none; }
+.ec-stat-val { font-size: 22px; font-weight: 700; color: var(--primary); }
+.ec-stat-label { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+.ec-body { padding: 0 40px 32px; }
+.ec-day-title {
+  font-size: 15px; font-weight: 700; padding: 10px 0 8px;
+  border-bottom: 2px solid; margin-bottom: 10px; margin-top: 8px;
+}
+.ec-stop {
+  display: flex; align-items: flex-start; gap: 12px; padding: 8px 0;
+}
+.ec-stop-num {
+  width: 26px; height: 26px; border-radius: 50%; color: white;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 700; flex-shrink: 0; margin-top: 2px;
+}
+.ec-stop-info { flex: 1; min-width: 0; }
+.ec-stop-name { font-size: 14px; font-weight: 600; }
+.ec-stop-meta { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+.ec-transport {
+  margin: 4px 0 4px 12px; padding: 6px 12px; font-size: 12px;
+  color: var(--text-muted); background: rgba(99,102,241,0.06);
+  border-left: 2px solid var(--purple); border-radius: 0 6px 6px 0;
+}
+.ec-footer {
+  padding: 16px 40px 20px; border-top: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 11px; color: var(--text-muted);
+}
+
+.custom-marker { width: 32px; height: 40px; position: relative; }
+.marker-pin {
+  width: 32px; height: 32px; border-radius: 50% 50% 50% 0;
+  position: absolute; transform: rotate(-45deg);
+  left: 0; top: 0; display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+}
+.marker-pin span { transform: rotate(45deg); color: white; font-size: 12px; font-weight: 700; }
+
+.poi-tooltip {
+  background: rgba(255,255,255,0.96) !important;
+  border: 1px solid rgba(0,0,0,0.08) !important;
+  box-shadow: 0 3px 12px rgba(0,0,0,0.12) !important;
+  border-radius: 8px !important;
+  padding: 8px 12px !important;
+  font-family: 'Noto Sans SC', sans-serif;
+  font-size: 12px; line-height: 1.5;
+}
+.poi-tooltip .tt-name { font-weight: 700; font-size: 13px; color: #1E2A38; }
+.poi-tooltip .tt-cat { color: #6366F1; font-size: 11px; margin-top: 2px; }
+.poi-tooltip .tt-addr { color: #8899AA; font-size: 11px; margin-top: 1px; }
+.poi-tooltip.leaflet-tooltip-top::before { border-top-color: rgba(255,255,255,0.96) !important; }
+.poi-tooltip.leaflet-tooltip-bottom::before { border-bottom-color: rgba(255,255,255,0.96) !important; }
+
+/* ─── Detail Card ─── */
+.detail-card {
+  position: absolute; top: 16px; right: 16px; width: 390px;
+  max-height: calc(100vh - 80px);
+  background: var(--card); border-radius: var(--radius);
+  box-shadow: 0 12px 48px rgba(30,42,56,0.18), 0 2px 8px rgba(30,42,56,0.08);
+  z-index: 900; overflow: hidden;
+  display: none; flex-direction: column;
+}
+.detail-card.active { display: flex; animation: dcSlideIn 0.25s ease; }
+@keyframes dcSlideIn { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: translateX(0); } }
+
+.dc-header {
+  display: flex; align-items: center; gap: 12px;
+  padding: 16px 48px 16px 20px; border-bottom: 1px solid var(--border);
+  background: linear-gradient(135deg, #FAFAF8 0%, #F5F3EF 100%);
+}
+.dc-close {
+  position: absolute; top: 12px; right: 12px;
+  width: 28px; height: 28px; border-radius: 50%;
+  border: none; background: var(--bg); cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--text-muted); font-size: 14px; font-weight: 700; transition: all 0.15s;
+}
+.dc-close:hover { background: #FEE2E2; color: #EF4444; }
+.dc-body { flex: 1; overflow-y: auto; padding: 0; }
+.dc-body::-webkit-scrollbar { width: 5px; }
+.dc-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+.dc-photos {
+  display: flex; gap: 6px; overflow-x: auto; padding: 16px 20px 8px;
+  margin: 0;
+}
+.dc-photos::-webkit-scrollbar { height: 4px; }
+.dc-photos::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+.dc-photos img {
+  height: 110px; border-radius: 10px; object-fit: cover; flex-shrink: 0;
+  cursor: pointer; transition: transform 0.15s; border: 2px solid transparent;
+}
+.dc-photos img:hover { border-color: var(--primary); transform: scale(1.03); }
+.dc-photos-empty {
+  width: 100%; height: 80px; background: linear-gradient(135deg, var(--bg) 0%, #EDE9E3 100%);
+  border-radius: 10px; display: flex; align-items: center; justify-content: center;
+  color: var(--text-muted); font-size: 40px;
+}
+
+.dc-poi-info { padding: 12px 20px 0; }
+.dc-poi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.dc-poi-chip {
+  display: flex; align-items: center; gap: 6px;
+  padding: 8px 12px; border-radius: 8px; font-size: 13px;
+  background: var(--bg); border: 1px solid var(--border);
+}
+.dc-poi-chip .chip-icon { font-size: 15px; flex-shrink: 0; }
+.dc-poi-chip .chip-label { color: var(--text-muted); font-size: 11px; }
+.dc-poi-chip .chip-val { font-weight: 600; font-size: 13px; }
+.dc-poi-chip.wide { grid-column: 1 / -1; }
+.dc-poi-addr {
+  display: flex; align-items: flex-start; gap: 6px;
+  padding: 10px 12px; margin-top: 10px; border-radius: 8px;
+  background: #F0F9FF; border: 1px solid #BAE6FD; font-size: 13px; color: #0369A1; line-height: 1.5;
+}
+
+.dc-inner-section { padding: 0 20px; margin-top: 14px; }
+.dc-inner-section:last-child { padding-bottom: 20px; }
+.dc-section-title { font-size: 13px; font-weight: 600; color: var(--text-muted); margin-bottom: 8px; }
+.dc-field { display: flex; align-items: baseline; gap: 8px; padding: 4px 0; font-size: 14px; }
+.dc-label { font-size: 13px; color: var(--text-muted); white-space: nowrap; }
+.dc-note-editor {
+  width: 100%; min-height: 60px; padding: 10px 14px;
+  border: 1px solid #FDE68A; border-radius: 8px;
+  background: #FFFBEB; color: #92400E; font-size: 13px; line-height: 1.6; cursor: text;
+}
+.dc-note-editor:empty::before { content: '点击输入你的备注...'; color: #D4A056; }
+.dc-note-editor:focus { outline: none; border-color: var(--amber); box-shadow: 0 0 0 3px rgba(245,158,11,0.1); }
+.dc-divider { height: 1px; background: var(--border); margin: 14px 20px; }
+.dc-transport-preview {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 16px; border-radius: 10px;
+  background: #F5F3FF; border: 1px solid #E0E7FF;
+  cursor: pointer; transition: all 0.2s;
+}
+.dc-transport-preview:hover { background: #EDE9FE; border-color: #C7D2FE; }
+.dc-transport-preview.empty { cursor: default; background: var(--bg); border-color: var(--border); flex-direction: column; align-items: flex-start; gap: 4px; }
+.dc-transport-preview.empty:hover { background: var(--bg); border-color: var(--border); }
+.dc-tp-icon { font-size: 24px; line-height: 1; }
+.dc-tp-info { flex: 1; min-width: 0; }
+.dc-amap-bar {
+  display: flex; gap: 16px; padding: 10px 14px; font-size: 12px;
+  color: var(--text-muted); background: var(--bg); border-radius: 8px;
+}
+.dc-amap-bar span { display: flex; align-items: center; gap: 4px; }
+.dc-option {
+  display: flex; align-items: flex-start; gap: 12px;
+  padding: 14px 16px; margin-top: 8px; border-radius: 10px;
+  border: 1.5px solid var(--border); background: white;
+  cursor: pointer; transition: all 0.15s; position: relative;
+}
+.dc-option:hover { border-color: #C7D2FE; background: #FAFAFF; }
+.dc-option.selected { background: #F0FDF4; border-color: var(--green); }
+.dc-opt-radio {
+  width: 18px; height: 18px; min-width: 18px; border-radius: 50%;
+  border: 2px solid var(--border); margin-top: 2px;
+  display: flex; align-items: center; justify-content: center; transition: all 0.15s;
+}
+.dc-option.selected .dc-opt-radio { background: var(--green); border-color: var(--green); }
+.dc-option.selected .dc-opt-radio::after { content: '✓'; color: white; font-size: 10px; font-weight: 700; }
+.dc-opt-icon { font-size: 22px; line-height: 1; min-width: 28px; text-align: center; margin-top: 1px; }
+.dc-opt-body { flex: 1; min-width: 0; }
+.dc-opt-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.dc-opt-mode { font-size: 14px; font-weight: 700; }
+.dc-opt-source { font-size: 10px; font-weight: 600; padding: 2px 6px; border-radius: 4px; }
+.dc-opt-source.map { background: #DBEAFE; color: #1E40AF; }
+.dc-opt-source.local { background: #FEF3C7; color: #92400E; }
+.dc-opt-stats { font-size: 13px; color: var(--text-muted); margin-bottom: 4px; }
+.dc-opt-detail { font-size: 13px; color: var(--text); line-height: 1.6; }
+.dc-opt-tip { font-size: 12px; color: var(--purple); margin-top: 6px; padding: 4px 10px; background: #F5F3FF; border-radius: 6px; display: inline-block; }
+.dc-opt-rec { position: absolute; top: 8px; right: 10px; font-size: 10px; font-weight: 700; color: white; background: var(--green); border-radius: 4px; padding: 2px 8px; }
+.dc-empty-transport { text-align: center; padding: 24px 16px; color: var(--text-muted); background: var(--bg); border-radius: 8px; margin-top: 8px; }
+
+/* ─── Loading / Misc ─── */
+.loading-overlay {
+  position: fixed; inset: 0; background: rgba(255,255,255,0.9);
+  backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center;
+  z-index: 9999; opacity: 0; pointer-events: none; transition: opacity 0.3s;
+}
+.loading-overlay.active { opacity: 1; pointer-events: all; }
+.loading-content { text-align: center; max-width: 320px; }
+.spinner { width: 44px; height: 44px; border: 3px solid var(--border); border-top-color: var(--primary); border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 16px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.loading-text { font-size: 15px; font-weight: 500; margin-bottom: 6px; }
+.loading-sub { font-size: 13px; color: var(--text-muted); }
+
+.progress-steps { margin-top: 20px; display: none; }
+.progress-steps.active { display: block; }
+.step {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 14px; margin-bottom: 6px; border-radius: 8px; font-size: 13px;
+  background: var(--bg); color: var(--text-muted); transition: all 0.3s;
+}
+.step.running { background: #EFF6FF; color: var(--blue); font-weight: 500; border: 1px solid #BFDBFE; }
+.step.done { background: var(--green-light); color: var(--green); font-weight: 500; border: 1px solid #A7F3D0; }
+.step.error { background: #FEF2F2; color: #EF4444; font-weight: 500; border: 1px solid #FECACA; }
+.step-icon { width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; font-size: 14px; }
+.step-spinner { width: 18px; height: 18px; border: 2px solid #BFDBFE; border-top-color: var(--blue); border-radius: 50%; animation: spin 0.7s linear infinite; }
+
+.source-preview { margin-top: 16px; border-radius: var(--radius); border: 1px solid var(--border); overflow: hidden; display: none; }
+.source-preview.active { display: block; }
+.source-preview-header {
+  display: flex; align-items: center; gap: 8px; padding: 12px 14px; background: var(--bg);
+  cursor: pointer; font-size: 13px; font-weight: 600; border-bottom: 1px solid var(--border); user-select: none;
+}
+.source-preview-header:hover { background: #EDE9E3; }
+.source-preview-toggle { margin-left: auto; font-size: 11px; color: var(--text-muted); transition: transform 0.2s; }
+.source-preview.collapsed .source-preview-toggle { transform: rotate(-90deg); }
+.source-preview.collapsed .source-preview-body { display: none; }
+.source-preview-body { padding: 14px; }
+.sp-title { font-size: 15px; font-weight: 700; margin-bottom: 8px; line-height: 1.4; }
+.sp-badge { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 4px; font-weight: 500; margin-bottom: 10px; }
+.sp-badge.video { background: #FEF3C7; color: #92400E; }
+.sp-badge.image { background: #DBEAFE; color: #1E40AF; }
+.sp-desc { font-size: 13px; line-height: 1.7; max-height: 80px; overflow-y: auto; white-space: pre-wrap; word-break: break-word; margin-bottom: 10px; padding: 8px 10px; background: var(--bg); border-radius: 6px; }
+.sp-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.sp-tag { font-size: 12px; padding: 3px 10px; border-radius: 12px; background: var(--primary-light); color: var(--primary-dark); }
+.sp-images { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; }
+.sp-images img { height: 100px; border-radius: 6px; object-fit: cover; cursor: pointer; border: 2px solid transparent; flex-shrink: 0; }
+.sp-images img:hover { border-color: var(--primary); }
+
+.toast-container { position: fixed; top: 20px; right: 20px; z-index: 10000; }
+.toast { background: var(--dark); color: white; padding: 12px 20px; border-radius: 8px; margin-bottom: 8px; font-size: 14px; box-shadow: var(--shadow-lg); animation: slideIn 0.3s ease; max-width: 360px; }
+.toast.error { background: #E74C3C; }
+.toast.success { background: var(--green); }
+@keyframes slideIn { from { transform: translateX(100%); opacity: 0; } }
+
+.lightbox { position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 10001; display: none; align-items: center; justify-content: center; cursor: zoom-out; }
+.lightbox.active { display: flex; }
+.lightbox img { max-width: 90vw; max-height: 90vh; border-radius: 8px; object-fit: contain; }
+
+.form-row { display: flex; gap: 10px; margin-bottom: 12px; }
+.form-row > .input-group { margin-bottom: 0; }
+.help-text { font-size: 12px; color: var(--text-muted); margin-top: 6px; line-height: 1.5; }
+
+.keys-section { padding: 16px 24px 0; }
+.key-item { display: flex; align-items: center; gap: 8px; padding: 10px 14px; margin-bottom: 8px; border-radius: 8px; font-size: 13px; }
+.key-item.ok { background: var(--green-light); border: 1px solid #A7F3D0; color: var(--green); }
+.key-item .key-label { font-weight: 600; }
+.key-item .key-val { color: var(--text-muted); margin-left: auto; font-size: 12px; }
+.key-item a { color: inherit; cursor: pointer; margin-left: 6px; text-decoration: underline; font-size: 12px; }
+.key-setup-form { padding: 12px 14px; margin-bottom: 8px; background: var(--bg); border-radius: 8px; border: 1px solid var(--border); }
+.key-setup-form label { font-size: 12px; font-weight: 600; display: block; margin-bottom: 6px; }
+.key-setup-form .key-row { display: flex; gap: 6px; }
+.key-setup-form .key-row input { flex: 1; padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; font-family: inherit; }
+.key-setup-form .key-row input:focus { outline: none; border-color: var(--primary); }
+.key-setup-form .key-help { font-size: 11px; color: var(--text-muted); margin-top: 6px; }
+.key-setup-form .key-help a { color: var(--primary); text-decoration: underline; }
+
+@media (max-width: 768px) {
+  body { flex-direction: column; }
+  .panel { width: 100%; min-width: auto; height: 50vh; }
+  .map-container { height: 50vh; }
+  .detail-card { width: calc(100% - 32px); top: 8px; right: 16px; max-height: 60vh; }
+}
+</style>
+</head>
+<body>
+
+<div class="panel">
+  <div class="panel-header">
+    <h1>旅行攻略可视化器</h1>
+    <p>粘贴小红书链接，AI 自动生成路线地图</p>
+  </div>
+  <div class="tabs">
+    <button class="tab active" data-tab="link">🔗 小红书链接</button>
+    <button class="tab" data-tab="text">📝 粘贴文字</button>
+  </div>
+  <div class="panel-body" id="panel-body">
+
+  <div class="keys-section" id="keys-section"></div>
+
+  <div class="tab-content active" id="tab-link">
+    <div class="input-group">
+      <label>小红书链接</label>
+      <input type="text" id="xhs-url" placeholder="粘贴小红书笔记链接或分享文字...">
+      <p class="help-text">支持完整链接、短链接、或从 App 复制的分享文字</p>
+    </div>
+    <button class="btn btn-primary btn-big" id="btn-generate" onclick="oneClickGenerate()">🗺️ 一键生成地图</button>
+    <div class="progress-steps" id="progress-steps">
+      <div class="step" id="step-extract"><div class="step-icon" id="step-extract-icon">1</div><span>提取小红书内容</span></div>
+      <div class="step" id="step-ai"><div class="step-icon" id="step-ai-icon">2</div><span>AI 分析地点信息</span></div>
+      <div class="step" id="step-geo"><div class="step-icon" id="step-geo-icon">3</div><span id="step-geo-text">地图定位标注</span></div>
+    </div>
+    <div class="source-preview" id="source-preview">
+      <div class="source-preview-header" onclick="togglePreview()">📋 提取内容预览<span class="source-preview-toggle">▼</span></div>
+      <div class="source-preview-body" id="source-preview-body"></div>
+    </div>
+  </div>
+
+  <div class="tab-content" id="tab-text">
+    <div class="input-group"><label>攻略文字内容</label><textarea id="guide-text" rows="8" placeholder="粘贴攻略文字内容..."></textarea></div>
+    <div class="input-group"><label>所在城市（可选）</label><input type="text" id="text-city" placeholder="如：上海、香港..."></div>
+    <button class="btn btn-primary" id="btn-text-parse" onclick="parseFromText()">🤖 AI 智能解析地点</button>
+  </div>
+
+  <div class="transport-batch-section" id="transport-batch-section">
+    <button class="btn btn-outline" id="btn-transport-batch" onclick="batchTransport()">
+      🚦 一键生成全程交通方案
+    </button>
+    <p class="help-text" style="text-align:center;margin-top:8px">高德实测数据 + AI本地经验，一次生成全部路段</p>
+  </div>
+
+  <div class="stops-section">
+    <div class="stops-header">
+      <h3>行程路线</h3>
+      <div class="stops-header-right">
+        <button class="export-btn" id="btn-export" onclick="openExport()" style="display:none" title="导出攻略">📤 导出</button>
+        <span class="stops-count" id="stops-count">0</span>
+      </div>
+    </div>
+    <div class="stops-list" id="stops-list">
+      <div class="empty-state">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        <p>还没有添加地点<br>粘贴小红书链接开始吧</p>
+      </div>
+    </div>
+  </div>
+
+  </div>
+
+  <!-- Search overlay inside panel -->
+  <div class="search-overlay" id="search-overlay">
+    <div class="search-overlay-header">
+      <button class="search-back" onclick="closeSearch()">←</button>
+      <div class="search-input-wrap">
+        <input type="text" id="search-input" placeholder="搜索地点名称..." oninput="onSearchInput()" autocomplete="off">
+      </div>
+      <span class="search-day-badge" id="search-day-badge" style="background:var(--primary-light);color:var(--primary)">第1天</span>
+    </div>
+    <div class="search-results" id="search-results">
+      <div class="search-hint">输入关键词搜索高德地图地点</div>
+    </div>
+  </div>
+</div>
+
+<div class="map-container">
+  <div id="map"></div>
+  <div id="detail-card" class="detail-card"></div>
+  <div class="map-legend" id="map-legend"></div>
+  <div class="map-overlay-stats" id="map-stats" style="display:none">
+    <div class="stat-item"><span class="stat-value" id="stat-stops">0</span><span class="stat-label">个地点</span></div>
+    <div class="stat-item"><span class="stat-value" id="stat-distance">0</span><span class="stat-label">km 总距离</span></div>
+    <div class="stat-item"><span class="stat-value" id="stat-days">1</span><span class="stat-label">天行程</span></div>
+  </div>
+</div>
+
+<div class="loading-overlay" id="loading"><div class="loading-content"><div class="spinner"></div><div class="loading-text" id="loading-text">处理中...</div><div class="loading-sub" id="loading-sub"></div></div></div>
+<div class="lightbox" id="lightbox" onclick="this.classList.remove('active')"><img id="lightbox-img" src="" alt=""></div>
+
+<!-- Export Modal -->
+<div class="export-modal-overlay" id="export-modal" onclick="if(event.target===this)closeExport()">
+  <div class="export-modal">
+    <div class="export-modal-header">
+      <h3>导出攻略</h3>
+      <button class="export-modal-close" onclick="closeExport()">✕</button>
+    </div>
+    <div class="export-modal-body">
+      <div class="export-option" onclick="exportText()">
+        <div class="eo-icon" style="background:#EDE9FE">📋</div>
+        <div class="eo-text">
+          <div class="eo-title">复制文字摘要</div>
+          <div class="eo-desc">格式化行程文字，可直接粘贴到微信 / 备忘录</div>
+        </div>
+        <span class="eo-arrow">›</span>
+      </div>
+      <div class="export-option" onclick="exportMarkdown()">
+        <div class="eo-icon" style="background:#DBEAFE">📄</div>
+        <div class="eo-text">
+          <div class="eo-title">下载 Markdown 文档</div>
+          <div class="eo-desc">完整攻略文档，含地点 / 交通 / 备注信息</div>
+        </div>
+        <span class="eo-arrow">›</span>
+      </div>
+      <div class="export-option" onclick="exportImage()">
+        <div class="eo-icon" style="background:#FEF3C7">🖼️</div>
+        <div class="eo-text">
+          <div class="eo-title">生成精美图片</div>
+          <div class="eo-desc">一张长图概览全程行程，适合分享到朋友圈</div>
+        </div>
+        <span class="eo-arrow">›</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Hidden export card for image generation -->
+<div class="export-card-container" id="export-card-container"></div>
+
+<div class="toast-container" id="toast-container"></div>
+
+<script>
+const DAY_COLORS = ['#3B82F6','#10B981','#F59E0B','#EF4444','#8B5CF6','#EC4899','#06B6D4','#6366F1'];
+const state = {
+  stops: [], markers: [], routeLines: [],
+  transport: {}, userNotes: {}, transportNotes: {},
+  selectedOption: {}, activeCard: null, highlightLine: null,
+};
+let dragIdx = null;
+let searchTimer = null;
+let searchDay = 1;
+let searchResultsCache = [];
+
+const map = L.map('map', { zoomControl: false }).setView([35.86, 104.19], 5);
+L.control.zoom({ position: 'topright' }).addTo(map);
+L.tileLayer('https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}', {
+  subdomains: ['1','2','3','4'], attribution: '&copy; 高德地图', maxZoom: 18,
+}).addTo(map);
+
+// ─── Keys ───
+function getAmapKey() { return localStorage.getItem('amap_key') || ''; }
+function getAiKey() { return localStorage.getItem('ai_key') || ''; }
+function saveKey(type) {
+  const input = document.getElementById(type === 'amap' ? 'amap-key-input' : 'ai-key-input');
+  const key = input.value.trim();
+  if (!key) { toast('请输入 Key','error'); return; }
+  localStorage.setItem(type === 'amap' ? 'amap_key' : 'ai_key', key);
+  renderKeys(); toast('Key 已保存','success');
+}
+function removeKey(type) { localStorage.removeItem(type === 'amap' ? 'amap_key' : 'ai_key'); renderKeys(); }
+function renderKeys() {
+  const s = document.getElementById('keys-section'), ak = getAmapKey(), ik = getAiKey();
+  let h = '';
+  if (ak) h += `<div class="key-item ok"><span class="key-label">高德地图</span> ✅ 已配置<span class="key-val">${ak.slice(0,4)}...${ak.slice(-4)}</span><a onclick="removeKey('amap')">修改</a></div>`;
+  else h += `<div class="key-setup-form"><label>🗺️ 高德地图 API Key</label><div class="key-row"><input type="text" id="amap-key-input" placeholder="粘贴 Key"><button class="btn btn-primary btn-sm" onclick="saveKey('amap')">保存</button></div></div>`;
+  if (ik) h += `<div class="key-item ok"><span class="key-label">AI 解析</span> ✅ 已配置<span class="key-val">${ik.slice(0,4)}...${ik.slice(-4)}</span><a onclick="removeKey('ai')">修改</a></div>`;
+  else h += `<div class="key-setup-form"><label>🤖 通义千问 API Key</label><div class="key-row"><input type="text" id="ai-key-input" placeholder="粘贴 Key"><button class="btn btn-primary btn-sm" onclick="saveKey('ai')">保存</button></div></div>`;
+  s.innerHTML = h;
+}
+if (!getAmapKey()) localStorage.setItem('amap_key', 'f2067d85e546df720bcb4b643273ba0f');
+if (!getAiKey()) localStorage.setItem('ai_key', 'sk-55c7f3bb8a784ecdbd19ea4809d9f5fc');
+renderKeys();
+
+// ─── Tabs ───
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('tab-' + tab.dataset.tab).classList.add('active');
+  });
+});
+
+// ─── Helpers ───
+function toast(msg, type='info') {
+  const el = document.createElement('div'); el.className = `toast ${type}`; el.textContent = msg;
+  document.getElementById('toast-container').appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 4000);
+}
+function showLoading(t, s='') { document.getElementById('loading-text').textContent = t; document.getElementById('loading-sub').textContent = s; document.getElementById('loading').classList.add('active'); }
+function hideLoading() { document.getElementById('loading').classList.remove('active'); }
+function setStep(id, status, extra) {
+  document.getElementById(`step-${id}`).className = `step ${status}`;
+  const icon = document.getElementById(`step-${id}-icon`);
+  icon.innerHTML = status === 'running' ? '<div class="step-spinner"></div>' : status === 'done' ? '✓' : status === 'error' ? '✗' : icon.textContent;
+  if (extra && id === 'geo') document.getElementById('step-geo-text').textContent = extra;
+}
+function resetSteps() {
+  ['extract','ai','geo'].forEach((id, i) => { document.getElementById(`step-${id}`).className = 'step'; document.getElementById(`step-${id}-icon`).innerHTML = String(i+1); });
+  document.getElementById('step-geo-text').textContent = '地图定位标注';
+}
+function haversine(lat1, lon1, lat2, lon2) {
+  const R = 6371, dLat = (lat2-lat1)*Math.PI/180, dLon = (lon2-lon1)*Math.PI/180;
+  const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+function escHtml(s) { if (!s) return ''; const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+function truncate(s, n) { return s.length > n ? s.slice(0,n)+'...' : s; }
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+function segKey(i) { return `${i}-${i+1}`; }
+
+function getDayNumber(globalIdx) {
+  const stop = state.stops[globalIdx];
+  const day = stop.day || 1;
+  let n = 0;
+  for (let i = 0; i <= globalIdx; i++) {
+    if ((state.stops[i].day || 1) === day) n++;
+  }
+  return n;
+}
+
+function getCategoryIcon(cat) {
+  if (!cat) return '📍';
+  if (/景/.test(cat)) return '🏛';
+  if (/餐|美食|小吃|火锅|咖啡/.test(cat)) return '🍜';
+  if (/酒店|住宿|宾馆|旅社/.test(cat)) return '🏨';
+  if (/购物|商场|商店/.test(cat)) return '🛍';
+  if (/交通|车站|机场|码头/.test(cat)) return '🚉';
+  if (/医|药/.test(cat)) return '🏥';
+  if (/学|大学|校/.test(cat)) return '🎓';
+  if (/公园|花园/.test(cat)) return '🌳';
+  return '📍';
+}
+
+// ─── Source Preview ───
+function showSourcePreview(data) {
+  const el = document.getElementById('source-preview'), body = document.getElementById('source-preview-body');
+  const isVideo = data.type === 'video';
+  let h = `<div class="sp-title">${escHtml(data.title || '(无标题)')}</div>`;
+  h += `<span class="sp-badge ${isVideo ? 'video' : 'image'}">${isVideo ? '📹 视频笔记' : '📷 图文笔记'}</span>`;
+  if (data.description) h += `<div class="sp-desc">${escHtml(data.description)}</div>`;
+  if (data.tags?.length) h += `<div class="sp-tags">${data.tags.map(t => `<span class="sp-tag">#${escHtml(t)}</span>`).join('')}</div>`;
+  if (data.images?.length) h += `<div class="sp-images">${data.images.map(img =>
+    `<img src="${img.url}" alt="" onerror="this.style.display='none'" onclick="openLightbox(this.src)">`
+  ).join('')}</div>`;
+  body.innerHTML = h; el.classList.add('active'); el.classList.remove('collapsed');
+}
+function togglePreview() { document.getElementById('source-preview').classList.toggle('collapsed'); }
+function openLightbox(src) { document.getElementById('lightbox-img').src=src; document.getElementById('lightbox').classList.add('active'); }
+
+// ─── Geocode (returns full POI info) ───
+async function geocodeLocation(name, city) {
+  const k = getAmapKey(); if (!k) return null;
+  try {
+    const r = await fetch('/api/geocode', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: name, city, amapKey: k }) });
+    if (!r.ok) return null;
+    const d = await r.json();
+    if (d.length > 0) return d[0];
+    return null;
+  } catch (e) { return null; }
+}
+
+function poiToStop(poi, day, extras) {
+  return {
+    name: poi.name, officialName: poi.name,
+    address: poi.address || '', category: poi.category || '',
+    lat: poi.lat, lon: poi.lon,
+    tel: poi.tel || '', rating: poi.rating || '', cost: poi.cost || '',
+    openTime: poi.openTime || '', photos: poi.photos || [],
+    cityname: poi.cityname || '', adname: poi.adname || '',
+    time: '', note: '', day: day || 1,
+    city: poi.cityname || '',
+    ...(extras || {}),
+  };
+}
+
+// ─── Search Panel ───
+function openSearch(day) {
+  searchDay = day;
+  const color = DAY_COLORS[(day-1)%DAY_COLORS.length];
+  const overlay = document.getElementById('search-overlay');
+  overlay.classList.add('active');
+  const badge = document.getElementById('search-day-badge');
+  badge.textContent = `第${day}天`;
+  badge.style.background = color + '18';
+  badge.style.color = color;
+  const input = document.getElementById('search-input');
+  input.value = '';
+  searchResultsCache = [];
+  document.getElementById('search-results').innerHTML = '<div class="search-hint">输入关键词搜索高德地图地点</div>';
+  setTimeout(() => input.focus(), 100);
+}
+
+function closeSearch() {
+  document.getElementById('search-overlay').classList.remove('active');
+}
+
+function onSearchInput() {
+  clearTimeout(searchTimer);
+  const q = document.getElementById('search-input').value.trim();
+  if (!q) {
+    document.getElementById('search-results').innerHTML = '<div class="search-hint">输入关键词搜索高德地图地点</div>';
+    return;
+  }
+  if (q.length < 2) return;
+  searchTimer = setTimeout(() => doSearch(q), 300);
+}
+
+async function doSearch(query) {
+  const city = getCityForDay(searchDay);
+  const results = document.getElementById('search-results');
+  results.innerHTML = '<div class="search-loading">搜索中</div>';
+  try {
+    const r = await fetch('/api/geocode', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, city, amapKey: getAmapKey() }),
+    });
+    const data = await r.json();
+    searchResultsCache = data;
+    if (!data.length) { results.innerHTML = '<div class="search-hint">未找到相关地点，换个关键词试试</div>'; return; }
+    results.innerHTML = data.map((poi, i) => `
+      <div class="search-result" onclick="addSearchResult(${i})">
+        <div class="sr-name">${getCategoryIcon(poi.category)} ${escHtml(poi.name)}</div>
+        <div class="sr-meta">
+          ${poi.category ? `<span class="sr-cat">${escHtml(poi.category)}</span>` : ''}
+          ${poi.rating ? `<span class="sr-rating">⭐ ${poi.rating}</span>` : ''}
+          ${poi.cost && poi.cost !== '0' ? `<span class="sr-cost">💰 ¥${poi.cost}</span>` : ''}
+        </div>
+        <div class="sr-addr">📍 ${escHtml(poi.address || '暂无地址')}</div>
+        ${poi.adname || poi.pname ? `<div class="sr-district">${escHtml([poi.pname, poi.cityname, poi.adname].filter(Boolean).join(' · '))}</div>` : ''}
+      </div>
+    `).join('');
+  } catch (e) {
+    results.innerHTML = '<div class="search-hint">搜索失败，请重试</div>';
+  }
+}
+
+function getCityForDay(day) {
+  const dayStops = state.stops.filter(s => (s.day || 1) === day);
+  const city = dayStops.map(s => s.city || s.cityname).filter(Boolean)[0];
+  if (city) return city;
+  const allCities = state.stops.map(s => s.city || s.cityname).filter(Boolean);
+  return allCities[0] || '';
+}
+
+function addSearchResult(idx) {
+  const poi = searchResultsCache[idx];
+  if (!poi) return;
+  const newStop = poiToStop(poi, searchDay);
+
+  const dayStops = state.stops.map((s,i) => ({...s, globalIdx: i})).filter(s => (s.day||1) === searchDay);
+  let insertPos;
+
+  if (dayStops.length === 0) {
+    insertPos = state.stops.length;
+    for (let i = 0; i < state.stops.length; i++) {
+      if ((state.stops[i].day || 1) > searchDay) { insertPos = i; break; }
+    }
+  } else {
+    let bestLocalPos = dayStops.length;
+    let bestDelta = Infinity;
+    for (let i = 0; i <= dayStops.length; i++) {
+      let delta;
+      if (dayStops.length === 0) { delta = 0; }
+      else if (i === 0) { delta = haversine(newStop.lat, newStop.lon, dayStops[0].lat, dayStops[0].lon); }
+      else if (i === dayStops.length) { delta = haversine(dayStops[i-1].lat, dayStops[i-1].lon, newStop.lat, newStop.lon); }
+      else {
+        const prev = dayStops[i-1], next = dayStops[i];
+        delta = haversine(prev.lat, prev.lon, newStop.lat, newStop.lon) +
+                haversine(newStop.lat, newStop.lon, next.lat, next.lon) -
+                haversine(prev.lat, prev.lon, next.lat, next.lon);
+      }
+      if (delta < bestDelta) { bestDelta = delta; bestLocalPos = i; }
+    }
+    insertPos = bestLocalPos === 0 ? dayStops[0].globalIdx :
+                bestLocalPos === dayStops.length ? dayStops[dayStops.length-1].globalIdx + 1 :
+                dayStops[bestLocalPos].globalIdx;
+  }
+
+  state.stops.splice(insertPos, 0, newStop);
+  state.transport = {}; state.selectedOption = {};
+  closeSearch(); closeDetailCard();
+  renderStopsList(); updateMap(); updateStats();
+  toast(`已添加「${poi.name}」到第${searchDay}天`, 'success');
+  openStopDetail(insertPos);
+}
+
+// ─── One-Click Generate ───
+async function oneClickGenerate() {
+  const urlInput = document.getElementById('xhs-url').value.trim();
+  if (!urlInput) { toast('请粘贴小红书链接','error'); return; }
+  if (!getAmapKey() || !getAiKey()) { toast('请先配置 API Key','error'); return; }
+  const btn = document.getElementById('btn-generate'); btn.disabled = true;
+  document.getElementById('progress-steps').classList.add('active');
+  document.getElementById('source-preview').classList.remove('active');
+  resetSteps(); closeDetailCard();
+  try {
+    setStep('extract','running');
+    const er = await fetch('/api/extract', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({url:urlInput}) });
+    const ed = await er.json();
+    if (!er.ok) throw new Error(ed.error || '提取失败');
+    setStep('extract','done');
+    showSourcePreview(ed.data);
+    const xhs = ed.data, title = xhs.title||'', desc = xhs.description||'';
+    const imageUrls = (xhs.images||[]).map(i=>i.url).filter(Boolean);
+    const fullText = [title, desc, ...(xhs.tags||[]).map(t=>`#${t}`)].filter(Boolean).join('\n');
+    setStep('ai','running');
+    const ar = await fetch('/api/parse-ai', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({text:fullText, imageUrls, aiKey:getAiKey()}) });
+    const ad = await ar.json();
+    if (!ar.ok || !ad.success || !ad.locations?.length) throw new Error(ad.error || 'AI 未识别到地点');
+    setStep('ai','done');
+    setStep('geo','running');
+    state.stops = []; state.transport = {}; state.userNotes = {}; state.transportNotes = {}; state.selectedOption = {};
+    clearMap();
+    let ok = 0;
+    for (let i = 0; i < ad.locations.length; i++) {
+      const loc = ad.locations[i];
+      setStep('geo','running',`定位 ${i+1}/${ad.locations.length}: ${loc.name}`);
+      const poi = await geocodeLocation(loc.name, loc.city||'');
+      if (poi) {
+        state.stops.push(poiToStop(poi, loc.day||1, { name: loc.name, time: loc.time||'', note: loc.note||'', city: loc.city||poi.cityname||'' }));
+        ok++;
+      }
+      if (i < ad.locations.length-1) await sleep(200);
+    }
+    if (!ok) throw new Error('所有地点均定位失败');
+    setStep('geo','done',`已标注 ${ok} 个地点`);
+    renderStopsList(); updateStats(); updateMap();
+    toast(`成功！定位 ${ok} 个地点`,'success');
+  } catch(e) {
+    const r = document.querySelector('.step.running');
+    if (r) setStep(r.id.replace('step-',''),'error');
+    toast(e.message,'error');
+  } finally { btn.disabled = false; }
+}
+
+// ─── Text Parse ───
+async function parseFromText() {
+  const text = document.getElementById('guide-text').value.trim(), city = document.getElementById('text-city').value.trim();
+  if (!text) { toast('请粘贴攻略文字','error'); return; }
+  if (!getAmapKey()) { toast('请配置高德 Key','error'); return; }
+  const btn = document.getElementById('btn-text-parse'); btn.disabled = true;
+  showLoading('AI 正在分析文字...');
+  try {
+    const r = await fetch('/api/parse-ai', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({text:(city?`城市：${city}\n`:'')+text, imageUrls:[], aiKey:getAiKey()}) });
+    const d = await r.json();
+    if (r.ok && d.success && d.locations?.length) { await geocodeAndDisplay(d.locations, city); btn.disabled = false; return; }
+  } catch(e) { console.error(e); }
+  hideLoading(); btn.disabled = false; toast('解析失败','error');
+}
+async function geocodeAndDisplay(locations, fallbackCity) {
+  state.stops = []; state.transport = {}; state.userNotes = {}; state.transportNotes = {}; state.selectedOption = {};
+  clearMap(); closeDetailCard();
+  let ok = 0;
+  for (let i = 0; i < locations.length; i++) {
+    const loc = locations[i];
+    document.getElementById('loading-text').textContent = `定位: ${loc.name} (${i+1}/${locations.length})`;
+    const poi = await geocodeLocation(loc.name, loc.city || fallbackCity || '');
+    if (poi) {
+      state.stops.push(poiToStop(poi, loc.day||1, { name: loc.name, time: loc.time||'', note: loc.note||'', city: loc.city||poi.cityname||'' }));
+      ok++;
+    }
+    if (i < locations.length-1) await sleep(200);
+  }
+  hideLoading();
+  if (!ok) { toast('所有地点都未能定位','error'); return; }
+  renderStopsList(); updateStats(); updateMap();
+  toast(`成功定位 ${ok}/${locations.length} 个地点`,'success');
+}
+
+// ─── Stop Management ───
+function removeStop(i) {
+  state.stops.splice(i,1);
+  state.transport={}; state.selectedOption={};
+  closeDetailCard();
+  renderStopsList(); updateMap(); updateStats();
+}
+
+function saveStopNote(idx) {
+  const el = document.getElementById('dc-stop-note');
+  if (el) state.userNotes[idx] = el.textContent.trim();
+}
+function saveTransportNote(key) {
+  const el = document.getElementById('dc-transport-note');
+  if (el) state.transportNotes[key] = el.textContent.trim();
+}
+function selectOption(key, optIdx) {
+  state.selectedOption[key] = optIdx;
+  renderDetailCard(); renderStopsList(); updateMap();
+}
+
+// ─── Drag & Drop ───
+function handleDragStart(e, idx) {
+  dragIdx = idx;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', String(idx));
+  requestAnimationFrame(() => e.target.closest('.stop-card')?.classList.add('dragging'));
+}
+function handleDragEnd(e) {
+  document.querySelectorAll('.stop-card').forEach(c => { c.classList.remove('dragging'); c.classList.remove('drag-over'); });
+  dragIdx = null;
+}
+function handleDragOver(e, idx) {
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  document.querySelectorAll('.stop-card').forEach(c => c.classList.remove('drag-over'));
+  if (dragIdx !== null && dragIdx !== idx) e.currentTarget.classList.add('drag-over');
+}
+function handleDrop(e, targetIdx) {
+  e.preventDefault();
+  if (dragIdx === null || dragIdx === targetIdx) return;
+  const [stop] = state.stops.splice(dragIdx, 1);
+  const insertAt = dragIdx < targetIdx ? targetIdx - 1 : targetIdx;
+  if (state.stops.length > 0) {
+    if (insertAt > 0 && insertAt <= state.stops.length) stop.day = state.stops[insertAt - 1].day || 1;
+    else if (insertAt === 0 && state.stops.length > 0) stop.day = state.stops[0].day || 1;
+  }
+  state.stops.splice(insertAt, 0, stop);
+  state.transport = {}; state.selectedOption = {};
+  closeDetailCard(); renderStopsList(); updateMap(); updateStats();
+  toast('已更新排序','success');
+}
+
+// ─── Detail Card ───
+function openStopDetail(idx, fromMap) {
+  state.activeCard = { type: 'stop', idx };
+  renderDetailCard(); renderStopsList();
+  if (!fromMap) {
+    const s = state.stops[idx];
+    if (s) map.setView([s.lat, s.lon], Math.max(map.getZoom(), 14));
+  }
+  clearHighlight();
+}
+
+function openTransportDetail(fromIdx) {
+  state.activeCard = { type: 'transport', fromIdx };
+  renderDetailCard(); renderStopsList();
+  const s1 = state.stops[fromIdx], s2 = state.stops[fromIdx+1];
+  if (s1 && s2) { map.fitBounds(L.latLngBounds([[s1.lat,s1.lon],[s2.lat,s2.lon]]).pad(0.3)); highlightSegment(fromIdx); }
+}
+
+function closeDetailCard() {
+  state.activeCard = null;
+  document.getElementById('detail-card').classList.remove('active');
+  renderStopsList(); clearHighlight();
+}
+
+function renderDetailCard() {
+  const card = document.getElementById('detail-card');
+  const ac = state.activeCard;
+  if (!ac) { card.classList.remove('active'); return; }
+  card.innerHTML = ac.type === 'stop' ? renderStopCardContent(ac.idx) : renderTransportCardContent(ac.fromIdx);
+  card.classList.add('active');
+}
+
+function renderStopCardContent(idx) {
+  const s = state.stops[idx];
+  if (!s) return '';
+  const color = DAY_COLORS[((s.day||1)-1)%DAY_COLORS.length];
+  const dayNum = getDayNumber(idx);
+  const noteVal = state.userNotes[idx] || '';
+  const key = segKey(idx);
+  const td = state.transport[key];
+  const sel = td ? (state.selectedOption[key] ?? td.recommended ?? 0) : -1;
+  const selOpt = td?.options?.[sel];
+  const nextStop = state.stops[idx+1];
+  const catIcon = getCategoryIcon(s.category);
+
+  let h = `<div class="dc-header">
+    <div class="stop-number" style="background:${color}">${dayNum}</div>
+    <div style="flex:1;min-width:0">
+      <div style="font-size:16px;font-weight:700">${catIcon} ${escHtml(s.officialName || s.name)}</div>
+      <div style="font-size:12px;color:var(--text-muted)">第${s.day||1}天${s.category?' · '+escHtml(s.category):''}</div>
+    </div>
+    <button class="dc-close" onclick="closeDetailCard()">✕</button>
+  </div>`;
+
+  h += `<div class="dc-body">`;
+
+  // Photos
+  if (s.photos?.length) {
+    h += `<div class="dc-photos">${s.photos.map(url =>
+      `<img src="${url}" referrerpolicy="no-referrer" alt="" onerror="this.style.display='none'" onclick="openLightbox(this.src)">`
+    ).join('')}</div>`;
+  }
+
+  // POI info grid
+  h += `<div class="dc-poi-info">`;
+  h += `<div class="dc-poi-grid">`;
+  if (s.rating && s.rating !== '0') h += `<div class="dc-poi-chip"><span class="chip-icon">⭐</span><div><div class="chip-label">评分</div><div class="chip-val">${escHtml(s.rating)}</div></div></div>`;
+  if (s.cost && s.cost !== '0') h += `<div class="dc-poi-chip"><span class="chip-icon">💰</span><div><div class="chip-label">人均</div><div class="chip-val">¥${escHtml(s.cost)}</div></div></div>`;
+  if (s.openTime) h += `<div class="dc-poi-chip wide"><span class="chip-icon">🕐</span><div><div class="chip-label">营业时间</div><div class="chip-val">${escHtml(s.openTime)}</div></div></div>`;
+  if (s.tel) h += `<div class="dc-poi-chip wide"><span class="chip-icon">📞</span><div><div class="chip-label">电话</div><div class="chip-val">${escHtml(s.tel)}</div></div></div>`;
+  h += `</div>`;
+  if (s.address) h += `<div class="dc-poi-addr">📍 ${escHtml(s.address)}${s.adname && !s.address.includes(s.adname) ? ' · '+escHtml(s.adname) : ''}</div>`;
+  h += `</div>`;
+
+  // Itinerary info
+  if (s.time || s.note) {
+    h += `<div class="dc-divider"></div><div class="dc-inner-section">`;
+    if (s.time) h += `<div class="dc-field"><span class="dc-label">🕐 到达时间</span><span>${escHtml(s.time)}</span></div>`;
+    if (s.note) h += `<div class="dc-field"><span class="dc-label">📝 攻略备注</span><span style="font-size:13px;line-height:1.5">${escHtml(s.note)}</span></div>`;
+    h += `</div>`;
+  }
+
+  // User notes
+  h += `<div class="dc-divider"></div><div class="dc-inner-section">
+    <div class="dc-section-title">✏️ 我的备注</div>
+    <div class="dc-note-editor" id="dc-stop-note" contenteditable="true"
+         onblur="saveStopNote(${idx})">${escHtml(noteVal)}</div>
+  </div>`;
+
+  // Transport preview
+  if (nextStop) {
+    h += `<div class="dc-divider"></div><div class="dc-inner-section">
+      <div class="dc-section-title">→ 前往: ${escHtml(nextStop.officialName || nextStop.name)}</div>`;
+    if (selOpt) {
+      h += `<div class="dc-transport-preview" onclick="openTransportDetail(${idx})">
+        <span class="dc-tp-icon">${selOpt.icon||'🚌'}</span>
+        <div class="dc-tp-info">
+          <div style="font-weight:600">${escHtml(selOpt.mode)}</div>
+          <div style="font-size:12px;color:var(--text-muted)">⏱ ${escHtml(selOpt.duration)} · 💰 ${escHtml(selOpt.cost)}</div>
+        </div>
+        <span style="color:var(--purple);font-size:12px;font-weight:500;white-space:nowrap">查看全部 →</span>
+      </div>`;
+    } else {
+      const dist = haversine(s.lat,s.lon,nextStop.lat,nextStop.lon);
+      h += `<div class="dc-transport-preview empty">
+        <span>📍 直线距离 ${dist.toFixed(1)}km</span>
+        <span style="font-size:12px;color:var(--text-muted)">生成交通方案后可查看</span>
+      </div>`;
+    }
+    h += `</div>`;
+  }
+
+  h += `</div>`;
+  return h;
+}
+
+function renderTransportCardContent(fromIdx) {
+  const s1 = state.stops[fromIdx], s2 = state.stops[fromIdx+1];
+  if (!s1 || !s2) return '';
+  const key = segKey(fromIdx);
+  const td = state.transport[key];
+  const dist = haversine(s1.lat,s1.lon,s2.lat,s2.lon);
+  const tnVal = state.transportNotes[key] || '';
+  const sel = td ? (state.selectedOption[key] ?? td.recommended ?? 0) : -1;
+  const c1 = DAY_COLORS[((s1.day||1)-1)%DAY_COLORS.length];
+  const c2 = DAY_COLORS[((s2.day||1)-1)%DAY_COLORS.length];
+
+  let h = `<div class="dc-header">
+    <div style="flex:1;min-width:0">
+      <div style="font-size:15px;font-weight:700;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+        <span style="color:${c1}">${escHtml(s1.officialName||s1.name)}</span>
+        <span style="color:var(--text-muted)">→</span>
+        <span style="color:${c2}">${escHtml(s2.officialName||s2.name)}</span>
+      </div>
+      <div style="font-size:12px;color:var(--text-muted)">直线距离 ${dist.toFixed(1)}km</div>
+    </div>
+    <button class="dc-close" onclick="closeDetailCard()">✕</button>
+  </div>`;
+
+  h += `<div class="dc-body"><div class="dc-inner-section" style="margin-top:0;padding-top:16px">`;
+
+  if (td?.amap) {
+    h += `<div class="dc-amap-bar">`;
+    if (td.amap.walk) h += `<span>🚶 步行 ${td.amap.walk.distance}km / ${td.amap.walk.duration}分钟</span>`;
+    if (td.amap.drive) h += `<span>🚗 驾车 ${td.amap.drive.distance}km / ${td.amap.drive.duration}分钟</span>`;
+    h += `</div>`;
+  }
+
+  if (td?.options?.length) {
+    h += `<div class="dc-section-title" style="margin-top:16px">交通方案</div>`;
+    td.options.forEach((opt, oi) => {
+      const isRec = oi === (td.recommended ?? 0);
+      const isSel = oi === sel;
+      h += `<div class="dc-option${isSel?' selected':''}" onclick="selectOption('${key}',${oi})">
+        <div class="dc-opt-radio"></div>
+        <div class="dc-opt-icon">${opt.icon||'🚌'}</div>
+        <div class="dc-opt-body">
+          <div class="dc-opt-head">
+            <span class="dc-opt-mode">${escHtml(opt.mode)}</span>
+            <span class="dc-opt-source ${opt.source==='local'?'local':'map'}">${opt.source==='local'?'💡 本地经验':'🗺️ 地图路线'}</span>
+          </div>
+          <div class="dc-opt-stats">⏱ ${escHtml(opt.duration)} · 💰 ${escHtml(opt.cost)}</div>
+          <div class="dc-opt-detail">${escHtml(opt.detail)}</div>
+          ${opt.tip?`<div class="dc-opt-tip">💡 ${escHtml(opt.tip)}</div>`:''}
+        </div>
+        ${isRec?'<div class="dc-opt-rec">推荐</div>':''}
+      </div>`;
+    });
+  } else {
+    h += `<div class="dc-empty-transport">
+      <p style="font-size:14px;margin-bottom:6px">暂无交通方案</p>
+      <p style="font-size:12px">点击左侧「一键生成全程交通方案」按钮</p>
+    </div>`;
+  }
+
+  h += `<div style="margin-top:16px">
+    <div class="dc-section-title">✏️ 交通备注</div>
+    <div class="dc-note-editor" id="dc-transport-note" contenteditable="true"
+         onblur="saveTransportNote('${key}')">${escHtml(tnVal)}</div>
+  </div>`;
+
+  h += `</div></div>`;
+  return h;
+}
+
+// ─── Batch Transport ───
+async function batchTransport() {
+  if (state.stops.length < 2) { toast('至少需要2个地点','error'); return; }
+  if (!getAiKey() || !getAmapKey()) { toast('请配置 API Key','error'); return; }
+  const btn = document.getElementById('btn-transport-batch');
+  btn.disabled = true; btn.innerHTML = '<div style="width:16px;height:16px;border:2px solid #C7D2FE;border-top-color:#6366F1;border-radius:50%;animation:spin 0.7s linear infinite;display:inline-block"></div> 正在生成...';
+  try {
+    const stops = state.stops.map(s => ({name:s.name, city:s.city, lat:s.lat, lon:s.lon}));
+    const r = await fetch('/api/transport-batch', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({stops, aiKey:getAiKey(), amapKey:getAmapKey()}),
+    });
+    const d = await r.json();
+    if (!r.ok || !d.success) throw new Error(d.error || '生成失败');
+    d.segments.forEach(seg => { state.transport[segKey(seg.fromIdx)] = seg; });
+    renderStopsList();
+    if (state.activeCard) renderDetailCard();
+    updateMap();
+    toast(`全程 ${d.segments.length} 段交通方案已生成`,'success');
+  } catch(e) { toast(e.message,'error'); }
+  finally { btn.disabled = false; btn.innerHTML = '🚦 一键生成全程交通方案'; }
+}
+
+// ─── Render Stops List ───
+function renderStopsList() {
+  const list = document.getElementById('stops-list');
+  document.getElementById('stops-count').textContent = state.stops.length;
+  document.getElementById('transport-batch-section').classList.toggle('active', state.stops.length >= 2);
+  document.getElementById('btn-export').style.display = state.stops.length ? '' : 'none';
+  if (!state.stops.length) {
+    list.innerHTML = `<div class="empty-state">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+      <p>还没有添加地点<br>粘贴小红书链接开始吧</p>
+      <button class="btn btn-primary btn-sm" style="margin-top:14px;width:auto" onclick="openSearch(1)">📍 搜索添加地点</button>
+    </div>`;
+    return;
+  }
+  const dayMap = {};
+  state.stops.forEach((s,i) => { const d = s.day||1; if (!dayMap[d]) dayMap[d]=[]; dayMap[d].push({...s,idx:i}); });
+  const days = Object.keys(dayMap).sort((a,b)=>a-b);
+  const multiDay = days.length > 1;
+  let html = '';
+
+  for (const day of days) {
+    const color = DAY_COLORS[(day-1)%DAY_COLORS.length];
+    const stops = dayMap[day];
+    const cities = [...new Set(stops.map(s=>s.city).filter(Boolean))];
+    html += `<div class="day-header" style="--day-color:${color}">
+      <div class="day-dot" style="background:${color}"></div>
+      ${multiDay ? `第${day}天` : '行程'}
+      ${cities.length?`<span class="day-city">${cities.join(' / ')}</span>`:''}
+      <span class="day-count">${stops.length}个地点</span>
+      <div class="day-add-btn" style="border-color:${color};color:${color}" onclick="event.stopPropagation();openSearch(${day})" title="添加地点到第${day}天">+</div>
+    </div>`;
+
+    for (let j = 0; j < stops.length; j++) {
+      const s = stops[j];
+      const dayNum = j + 1;
+      const isActive = state.activeCard?.type === 'stop' && state.activeCard.idx === s.idx;
+      html += `<div class="stop-card${isActive?' active':''}" draggable="true"
+                   onclick="openStopDetail(${s.idx})"
+                   ondragstart="handleDragStart(event,${s.idx})"
+                   ondragend="handleDragEnd(event)"
+                   ondragover="handleDragOver(event,${s.idx})"
+                   ondrop="handleDrop(event,${s.idx})"
+                   style="border-left-color:${color}">
+        <div class="drag-handle" title="拖拽排序">⠿</div>
+        <div class="stop-number" style="background:${color}">${dayNum}</div>
+        <div class="stop-info">
+          <div class="stop-name">${escHtml(s.officialName || s.name)}</div>
+          <div class="stop-meta">
+            ${s.time?`<span>🕐 ${escHtml(s.time)}</span>`:''}
+            ${s.category?`<span>${escHtml(truncate(s.category,6))}</span>`:''}
+            ${s.rating&&s.rating!=='0'?`<span>⭐${s.rating}</span>`:''}
+            ${state.userNotes[s.idx]?`<span style="color:#92400E">✏️</span>`:''}
+          </div>
+        </div>
+        <div class="stop-actions">
+          <button class="btn-icon danger" onclick="event.stopPropagation();removeStop(${s.idx})" title="删除">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </div>`;
+
+      const nextIdx = s.idx + 1;
+      if (nextIdx < state.stops.length) {
+        const key = segKey(s.idx);
+        const td = state.transport[key];
+        const dist = haversine(s.lat,s.lon,state.stops[nextIdx].lat,state.stops[nextIdx].lon);
+        const isTransActive = state.activeCard?.type === 'transport' && state.activeCard.fromIdx === s.idx;
+        html += `<div class="transport-connector"><div class="transport-vline"></div>`;
+        if (td && td.options?.length) {
+          const sel = state.selectedOption[key] ?? td.recommended ?? 0;
+          const best = td.options[sel] || td.options[0];
+          html += `<div class="transport-trigger has-data${isTransActive?' active':''}" onclick="openTransportDetail(${s.idx})">
+            ${best.icon||'🚌'} ${escHtml(best.mode)} · ${escHtml(best.duration)}
+          </div>`;
+        } else {
+          html += `<div class="transport-trigger${isTransActive?' active':''}" onclick="openTransportDetail(${s.idx})">↓ ${dist.toFixed(1)}km</div>`;
+        }
+        html += `</div>`;
+      }
+    }
+  }
+
+  // "Add a new day" button at the bottom
+  const maxDay = Math.max(...days.map(Number));
+  html += `<div class="add-new-day" onclick="openSearch(${maxDay+1})">➕ 新增第${maxDay+1}天地点</div>`;
+
+  list.innerHTML = html;
+}
+
+// ─── Map Highlight ───
+function highlightSegment(fromIdx) {
+  clearHighlight();
+  const s1 = state.stops[fromIdx], s2 = state.stops[fromIdx+1];
+  if (!s1 || !s2) return;
+  state.highlightLine = L.polyline([[s1.lat,s1.lon],[s2.lat,s2.lon]], { color: '#6366F1', weight: 8, opacity: 0.7 }).addTo(map);
+}
+function clearHighlight() { if (state.highlightLine) { map.removeLayer(state.highlightLine); state.highlightLine = null; } }
+
+// ─── Map ───
+function createMarkerIcon(number, color) {
+  return L.divIcon({ className:'custom-marker', html:`<div class="marker-pin" style="background:${color}"><span>${number}</span></div>`, iconSize:[32,40], iconAnchor:[16,40], popupAnchor:[0,-42] });
+}
+function clearMap() { state.markers.forEach(m=>map.removeLayer(m)); state.markers=[]; state.routeLines.forEach(l=>map.removeLayer(l)); state.routeLines=[]; clearHighlight(); }
+
+function updateMap() {
+  clearMap();
+  if (!state.stops.length) { document.getElementById('map-stats').style.display='none'; document.getElementById('map-legend').style.display='none'; return; }
+  const dayMap = {};
+  state.stops.forEach((s,i) => { const d=s.day||1; if (!dayMap[d]) dayMap[d]=[]; dayMap[d].push({...s,idx:i}); });
+  const days = Object.keys(dayMap).sort((a,b)=>a-b);
+  const bounds = L.latLngBounds();
+
+  state.stops.forEach((stop,i) => {
+    const color = DAY_COLORS[((stop.day||1)-1)%DAY_COLORS.length];
+    const dayNum = getDayNumber(i);
+    const marker = L.marker([stop.lat,stop.lon], {icon:createMarkerIcon(dayNum,color)}).addTo(map);
+    const ttName = escHtml(stop.officialName || stop.name);
+    const ttCat = stop.category ? `<div class="tt-cat">${escHtml(stop.category)}</div>` : '';
+    const ttAddr = stop.address ? `<div class="tt-addr">${escHtml(truncate(stop.address, 30))}</div>` : '';
+    marker.bindTooltip(`<div class="tt-name">${ttName}</div>${ttCat}${ttAddr}`, { direction: 'top', offset: [0, -42], className: 'poi-tooltip' });
+    marker.on('click', () => openStopDetail(i, true));
+    state.markers.push(marker); bounds.extend([stop.lat,stop.lon]);
+  });
+
+  for (const day of days) {
+    const stops = dayMap[day];
+    const color = DAY_COLORS[(day-1)%DAY_COLORS.length];
+    if (stops.length >= 2) {
+      for (let j = 0; j < stops.length-1; j++) {
+        const s = stops[j], next = stops[j+1];
+        const dist = haversine(s.lat,s.lon,next.lat,next.lon);
+        const key = segKey(s.idx);
+        const td = state.transport[key];
+        const sel = td ? (state.selectedOption[key] ?? td.recommended ?? 0) : -1;
+        const selOpt = td?.options?.[sel];
+        const line = L.polyline([[s.lat,s.lon],[next.lat,next.lon]], {color,weight:4,opacity:0.8,dashArray:'10, 6'}).addTo(map);
+        line.on('click', ((idx) => () => openTransportDetail(idx))(s.idx));
+        state.routeLines.push(line);
+        let labelText = `${dist.toFixed(1)}km`;
+        if (selOpt) labelText = `${selOpt.icon||'🚌'} ${selOpt.mode} ${selOpt.duration}`;
+        const label = L.marker([(s.lat+next.lat)/2,(s.lon+next.lon)/2], {
+          icon: L.divIcon({ className:'', html:`<div style="background:white;color:${color};font-size:11px;font-weight:700;padding:2px 8px;border-radius:10px;box-shadow:0 1px 4px rgba(0,0,0,0.15);white-space:nowrap;font-family:'Noto Sans SC',sans-serif;cursor:pointer">${labelText}</div>`, iconSize:[80,20], iconAnchor:[40,10] }), interactive:true
+        }).addTo(map);
+        label.on('click', ((idx) => () => openTransportDetail(idx))(s.idx));
+        state.markers.push(label);
+      }
+    }
+  }
+
+  for (let i = 0; i < days.length-1; i++) {
+    const last = dayMap[days[i]].slice(-1)[0], first = dayMap[days[i+1]][0];
+    const line = L.polyline([[last.lat,last.lon],[first.lat,first.lon]], {color:'#94A3B8',weight:2.5,opacity:0.6,dashArray:'4, 8'}).addTo(map);
+    state.routeLines.push(line);
+  }
+
+  map.fitBounds(bounds.pad(0.15));
+  updateStats(); updateLegend(dayMap);
+  document.getElementById('map-stats').style.display='flex';
+}
+
+function updateLegend(dayMap) {
+  const legend = document.getElementById('map-legend');
+  const days = Object.keys(dayMap).sort((a,b)=>a-b);
+  if (days.length<=1) { legend.style.display='none'; return; }
+  legend.innerHTML = `<h4>行程天数</h4>` + days.map(d => {
+    const color = DAY_COLORS[(d-1)%DAY_COLORS.length];
+    const cities = [...new Set(dayMap[d].map(s=>s.city).filter(Boolean))];
+    return `<div class="legend-item" onclick="zoomToDay(${d})"><div class="legend-dot" style="background:${color}"></div><span class="legend-label">第${d}天</span>${cities.length?`<span style="color:var(--text-muted);font-size:12px">${cities.join('/')}</span>`:''}<span class="legend-count">${dayMap[d].length}处</span></div>`;
+  }).join('');
+  legend.style.display='block';
+}
+function zoomToDay(day) {
+  const ds = state.stops.filter(s=>(s.day||1)===day);
+  if (!ds.length) return;
+  map.fitBounds(L.latLngBounds(ds.map(s=>[s.lat,s.lon])).pad(0.2));
+}
+function updateStats() {
+  document.getElementById('stat-stops').textContent = state.stops.length;
+  document.getElementById('stat-days').textContent = new Set(state.stops.map(s=>s.day||1)).size;
+  let d=0; for(let i=1;i<state.stops.length;i++) d+=haversine(state.stops[i-1].lat,state.stops[i-1].lon,state.stops[i].lat,state.stops[i].lon);
+  document.getElementById('stat-distance').textContent = d.toFixed(1);
+}
+
+// ─── Export ───
+function openExport() {
+  if (!state.stops.length) { toast('还没有行程数据可导出','error'); return; }
+  document.getElementById('export-modal').classList.add('active');
+}
+function closeExport() { document.getElementById('export-modal').classList.remove('active'); }
+
+function buildItineraryData() {
+  const dayMap = {};
+  state.stops.forEach((s, i) => { const d = s.day || 1; if (!dayMap[d]) dayMap[d] = []; dayMap[d].push({ ...s, globalIdx: i }); });
+  const days = Object.keys(dayMap).sort((a, b) => a - b);
+  let totalDist = 0;
+  for (let i = 1; i < state.stops.length; i++) totalDist += haversine(state.stops[i-1].lat, state.stops[i-1].lon, state.stops[i].lat, state.stops[i].lon);
+  return { dayMap, days, totalDist, totalStops: state.stops.length, totalDays: days.length };
+}
+
+function getTransportSummary(globalIdx) {
+  const key = segKey(globalIdx);
+  const td = state.transport[key];
+  if (!td) return null;
+  const sel = state.selectedOption[key] ?? td.recommended ?? 0;
+  const opt = td.options?.[sel];
+  if (!opt) return null;
+  return { mode: opt.mode, duration: opt.duration, cost: opt.cost, icon: opt.icon || '🚌' };
+}
+
+function exportText() {
+  const { dayMap, days, totalDist, totalStops, totalDays } = buildItineraryData();
+  let text = `📍 旅行攻略 · ${totalDays}天${totalStops}个地点\n`;
+  text += `━━━━━━━━━━━━━━━━━━━━\n\n`;
+
+  days.forEach(day => {
+    const stops = dayMap[day];
+    const cities = [...new Set(stops.map(s => s.city || s.cityname).filter(Boolean))];
+    text += `🗓 第${day}天${cities.length ? '  ' + cities.join(' / ') : ''}\n`;
+    text += `──────────────────\n`;
+    stops.forEach((s, i) => {
+      text += `${i + 1}. ${s.officialName || s.name}`;
+      if (s.category) text += `（${s.category}）`;
+      if (s.time) text += `  ⏰${s.time}`;
+      text += `\n`;
+      if (s.address) text += `   📍 ${s.address}\n`;
+      if (s.rating && s.rating !== '0') text += `   ⭐ ${s.rating}`;
+      if (s.openTime) text += `  🕐 ${s.openTime}`;
+      if ((s.rating && s.rating !== '0') || s.openTime) text += `\n`;
+      if (s.note) text += `   📝 ${s.note}\n`;
+      const un = state.userNotes[s.globalIdx];
+      if (un) text += `   ✏️ ${un}\n`;
+      const tr = getTransportSummary(s.globalIdx);
+      if (tr) text += `   → ${tr.icon} ${tr.mode}  ⏱${tr.duration}  💰${tr.cost}\n`;
+      text += `\n`;
+    });
+  });
+
+  text += `━━━━━━━━━━━━━━━━━━━━\n`;
+  text += `📊 共${totalStops}个地点 · ${totalDist.toFixed(1)}km · ${totalDays}天行程\n`;
+  text += `🗺️ 由「旅行攻略可视化器」生成`;
+
+  navigator.clipboard.writeText(text).then(() => {
+    toast('已复制到剪贴板！', 'success');
+    closeExport();
+  }).catch(() => {
+    const ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    document.execCommand('copy'); document.body.removeChild(ta);
+    toast('已复制到剪贴板！', 'success');
+    closeExport();
+  });
+}
+
+function exportMarkdown() {
+  const { dayMap, days, totalDist, totalStops, totalDays } = buildItineraryData();
+  let md = `# 🗺️ 旅行攻略\n\n`;
+  md += `> ${totalDays}天行程 · ${totalStops}个地点 · 约${totalDist.toFixed(1)}km\n\n---\n\n`;
+
+  days.forEach(day => {
+    const stops = dayMap[day];
+    const cities = [...new Set(stops.map(s => s.city || s.cityname).filter(Boolean))];
+    const color = DAY_COLORS[((day - 1) % DAY_COLORS.length)];
+    md += `## 🗓 第${day}天${cities.length ? '  ' + cities.join(' / ') : ''}\n\n`;
+
+    stops.forEach((s, i) => {
+      md += `### ${i + 1}. ${s.officialName || s.name}`;
+      if (s.category) md += ` · ${s.category}`;
+      md += `\n\n`;
+      const meta = [];
+      if (s.address) meta.push(`📍 ${s.address}`);
+      if (s.rating && s.rating !== '0') meta.push(`⭐ ${s.rating}`);
+      if (s.cost && s.cost !== '0') meta.push(`💰 ¥${s.cost}`);
+      if (s.openTime) meta.push(`🕐 ${s.openTime}`);
+      if (s.tel) meta.push(`📞 ${s.tel}`);
+      if (s.time) meta.push(`⏰ 到达：${s.time}`);
+      if (meta.length) md += meta.join(' | ') + `\n\n`;
+      if (s.note) md += `> 📝 ${s.note}\n\n`;
+      const un = state.userNotes[s.globalIdx];
+      if (un) md += `> ✏️ 我的备注：${un}\n\n`;
+      const tr = getTransportSummary(s.globalIdx);
+      if (tr) {
+        const nextS = state.stops[s.globalIdx + 1];
+        md += `**→ 前往${nextS ? (nextS.officialName || nextS.name) : '下一站'}**：${tr.icon} ${tr.mode}（${tr.duration}，${tr.cost}）\n\n`;
+      }
+    });
+
+    md += `---\n\n`;
+  });
+
+  md += `*由「旅行攻略可视化器」生成 · ${new Date().toLocaleDateString('zh-CN')}*\n`;
+
+  const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `旅行攻略_${new Date().toISOString().slice(0, 10)}.md`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  toast('Markdown 文件已下载', 'success');
+  closeExport();
+}
+
+function exportImage() {
+  const { dayMap, days, totalDist, totalStops, totalDays } = buildItineraryData();
+
+  let html = `<div class="export-card">`;
+  html += `<div class="ec-header">
+    <h1>🗺️ 旅行攻略</h1>
+    <div class="ec-sub">${totalDays}天精选行程 · ${new Date().toLocaleDateString('zh-CN')}</div>
+  </div>`;
+  html += `<div class="ec-stats">
+    <div class="ec-stat"><div class="ec-stat-val">${totalStops}</div><div class="ec-stat-label">个地点</div></div>
+    <div class="ec-stat"><div class="ec-stat-val">${totalDays}</div><div class="ec-stat-label">天行程</div></div>
+    <div class="ec-stat"><div class="ec-stat-val">${totalDist.toFixed(0)}</div><div class="ec-stat-label">km 距离</div></div>
+  </div>`;
+  html += `<div class="ec-body">`;
+
+  days.forEach(day => {
+    const stops = dayMap[day];
+    const color = DAY_COLORS[((day - 1) % DAY_COLORS.length)];
+    const cities = [...new Set(stops.map(s => s.city || s.cityname).filter(Boolean))];
+    html += `<div class="ec-day-title" style="color:${color};border-color:${color}">🗓 第${day}天${cities.length ? '  ' + cities.join(' / ') : ''}</div>`;
+
+    stops.forEach((s, i) => {
+      html += `<div class="ec-stop">
+        <div class="ec-stop-num" style="background:${color}">${i + 1}</div>
+        <div class="ec-stop-info">
+          <div class="ec-stop-name">${getCategoryIcon(s.category)} ${escHtml(s.officialName || s.name)}</div>
+          <div class="ec-stop-meta">`;
+      const parts = [];
+      if (s.category) parts.push(s.category);
+      if (s.rating && s.rating !== '0') parts.push('⭐' + s.rating);
+      if (s.time) parts.push('⏰' + s.time);
+      if (s.address) parts.push('📍' + truncate(s.address, 20));
+      html += escHtml(parts.join(' · '));
+      html += `</div>`;
+      if (s.note) html += `<div class="ec-stop-meta" style="color:var(--text);margin-top:4px">📝 ${escHtml(truncate(s.note, 40))}</div>`;
+      html += `</div></div>`;
+
+      const tr = getTransportSummary(s.globalIdx);
+      if (tr) {
+        const nextS = state.stops[s.globalIdx + 1];
+        html += `<div class="ec-transport">${tr.icon} ${escHtml(tr.mode)} · ${escHtml(tr.duration)} · ${escHtml(tr.cost)}</div>`;
+      }
+    });
+  });
+
+  html += `</div>`;
+  html += `<div class="ec-footer">
+    <span>由「旅行攻略可视化器」生成</span>
+    <span>${new Date().toLocaleDateString('zh-CN')}</span>
+  </div>`;
+  html += `</div>`;
+
+  const container = document.getElementById('export-card-container');
+  container.innerHTML = html;
+  container.style.left = '0';
+  container.style.top = '0';
+  container.style.position = 'fixed';
+  container.style.zIndex = '-1';
+  container.style.opacity = '0';
+  container.style.pointerEvents = 'none';
+
+  toast('正在生成图片...', 'info');
+  closeExport();
+
+  setTimeout(() => {
+    const cardEl = container.querySelector('.export-card');
+    html2canvas(cardEl, {
+      scale: 2,
+      useCORS: true,
+      allowTaint: true,
+      backgroundColor: '#FDFCFB',
+    }).then(canvas => {
+      canvas.toBlob(blob => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `旅行攻略_${new Date().toISOString().slice(0, 10)}.png`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        container.innerHTML = '';
+        toast('图片已保存！', 'success');
+      }, 'image/png');
+    }).catch(err => {
+      console.error('Export image error:', err);
+      container.innerHTML = '';
+      toast('图片生成失败: ' + err.message, 'error');
+    });
+  }, 200);
+}
+
+// ─── Keyboard ───
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    if (document.getElementById('export-modal').classList.contains('active')) closeExport();
+    else if (document.getElementById('search-overlay').classList.contains('active')) closeSearch();
+    else if (state.activeCard) closeDetailCard();
+  }
+});
+document.getElementById('xhs-url').addEventListener('keydown', e => { if (e.key==='Enter') oneClickGenerate(); });
+
+renderStopsList();
+updateStats();
+</script>
+</body>
+</html>
